@@ -7,9 +7,10 @@
 #endif
 
 /*
- * ARQUIVO DE PRODUTOS  (produtos.dat) - registro BINÁRIO de 54 bytes
+ * ARQUIVO DE PRODUTOS  (produtos.dat) - registro BINÁRIO de 62 bytes
  *   product_id   8 bytes  uint64   chave primária (única)
- *   brand       20 bytes  char[20] texto, completado com espaços no final
+ *   brand       28 bytes  char[28] texto, completado com espaços no final
+ *                                  (28 = maior marca do CSV, ex.: "sonyinteractiveentertainment")
  *   price        8 bytes  double
  *   category_id  8 bytes  uint64
  *   delete       1 byte   0 ativo / 1 removido
@@ -23,7 +24,7 @@ Tabela produtos = {
     .csv_padrao = "dados-produto.csv",
     .campos     = {
         { "product_id",  12, T_NUM },
-        { "brand",       20, T_TXT },
+        { "brand",       28, T_TXT },
         { "price",       10, T_DEC },
         { "category_id", 19, T_NUM },
     },

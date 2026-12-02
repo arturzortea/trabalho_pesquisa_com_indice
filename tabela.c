@@ -442,6 +442,32 @@ int tabela_indice_construir(Tabela *t)
     return rc;
 }
 
+/* Confere uma amostra das entradas do índice contra os dados: em cada nível, ~17 entradas
+ * espalhadas (primeira, última e intermediárias). A entrada j deve apontar para j*k e ter a
+ * chave do que aponta: no nível 1, a chave do registro do .dat; nos outros, a da entrada do
+ * nível de baixo. Pega índice de outra versão do arquivo ou gravado com dados errados. */
+#define AMOSTRA_IDX 16
+static int indice_confere(Tabela *t)
+{
+    char *buf = tabela_novo_buf(t);
+    int ok = 1;
+    if (!buf) return 0;
+    for (uint64_t nv = 0; ok && nv < t->idx.n_niveis; nv++) {
+        uint64_t n = t->idx.n[nv];
+        for (uint64_t s = 0; ok && s <= AMOSTRA_IDX && n > 0; s++) {
+            uint64_t j = (n - 1) * s / AMOSTRA_IDX;
+            EntradaIdx e, baixo;
+            if (ler_entradas(t, (int)nv, j, 1, &e) != 0 || e.pos != (int64_t)(j * t->idx.k)) { ok = 0; break; }
+            if (nv == 0)
+                ok = tabela_ler_reg(t, e.pos, buf) == 0 && tabela_chave(t, buf) == e.chave;
+            else
+                ok = ler_entradas(t, (int)nv - 1, (uint64_t)e.pos, 1, &baixo) == 0 && baixo.chave == e.chave;
+        }
+    }
+    free(buf);
+    return ok;
+}
+
 /* Carrega o índice gravado em disco; devolve 1 se está válido, 0 se precisa reconstruir */
 static int indice_carregar(Tabela *t)
 {
@@ -464,6 +490,12 @@ static int indice_carregar(Tabela *t)
     t->fi = fi;
     t->idx = c;
     t->idx_ok = 1;
+    if (!indice_confere(t)) {                  /* cabeçalho certo, mas entradas não batem com os dados */
+        fclose(fi);
+        t->fi = NULL;
+        t->idx_ok = 0;
+        return 0;
+    }
     return 1;
 }
 
@@ -517,7 +549,7 @@ int tabela_abrir(Tabela *t)
         t->ms_indice = tabela_relogio_ms() - t0;
         t->idx_refeito = 0;
         if (!ok) {
-            printf("  [%s] índice ausente ou desatualizado: reconstruindo '%s'...\n", t->nome, t->arq_indice);
+            printf("  [%s] índice ausente, desatualizado ou com entradas erradas: reconstruindo '%s'...\n", t->nome, t->arq_indice);
             if (tabela_indice_construir(t) != 0) return -1;
         }
     }

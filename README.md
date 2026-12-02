@@ -31,11 +31,11 @@ Os arquivos são binários: cada valor é gravado com fwrite do jeito que fica n
 
 O registro 0 é um cabeçalho, do mesmo tamanho dos demais: [registros da área principal: int64][registros da extensão: int64][início da cadeia (cab_elo): int64][assinatura "AEDBIN01"][zeros]['\n']. A assinatura permite reconhecer arquivos de outra versão. Nesse caso o programa renomeia o arquivo para .antigo e começa um novo.
 
-Registro de produtos.dat, 54 bytes:
+Registro de produtos.dat, 62 bytes:
 
 Campo	            Tipo            (bytes)	         Observação
 product_id	      uint64            (8)	           chave primária, não repetida
-brand	            char[20]          (20)	         valores repetidos
+brand	            char[28]          (28)	         valores repetidos (28 = maior marca do CSV)
 price           	double            (8)           	preço
 category_id	      uint64            (8)           	valores repetidos
 delete	          byte              (1)	           0 ativo, 1 removido
