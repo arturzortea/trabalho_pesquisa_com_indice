@@ -1,0 +1,95 @@
+=====================================================================
+ TEMPOS DE EXECUÇÃO - Trabalho de Arquivos com Índices
+ Gerado em Wed Dec 02 21:15:05 2026
+ Compilação: gcc -O2 | relógio: QueryPerformanceCounter
+ Medido sobre cópias de produtos.dat/.idx e pessoas.dat/.idx
+ (os arquivos originais não foram alterados)
+=====================================================================
+
+ABERTURA DOS ARQUIVOS (lê .idx, carrega em memória, monta árvore/hash)
+  Abrir produtos (total)                         137.61 ms   
+  Abrir pessoas (total)                           84.37 ms   
+
+---------------------------------------------------------------------
+ 1. RECONSTRUÇÃO DOS ÍNDICES
+---------------------------------------------------------------------
+Produtos - construção dos índices (5 repetições)
+  Registros: 67354 na área principal + 0 na extensão
+  Índice parcial .idx (construir e gravar)     média     2.71 ms   mín     2.44 ms   máx     3.26 ms
+    níveis: 2 (674, 7 entradas), K = 100
+  Índice parcial: carregar para a memória      média     5.80 us   mín     5.40 us   máx     6.30 us
+  Árvore B+ ordem 1 (até 2 chaves/nó)          média   144.85 ms   mín   141.21 ms   máx   154.40 ms
+    altura 16, 67347 nós, 67331 divisões
+  Árvore B+ ordem 2 (até 4 chaves/nó)          média   140.78 ms   mín   138.48 ms   máx   142.42 ms
+    altura 10, 33672 nós, 33662 divisões
+  Árvore B+ ordem 3 (até 6 chaves/nó)          média   137.94 ms   mín   135.59 ms   máx   143.43 ms
+    altura 8, 22448 nós, 22440 divisões
+
+Pessoas (eventos) - construção dos índices (5 repetições)
+  Registros: 1048577 na área principal + 0 na extensão
+  Índice parcial .idx (construir e gravar)     média    33.17 ms   mín    32.68 ms   máx    34.26 ms
+    níveis: 3 (10486, 105, 2 entradas), K = 100
+  Índice parcial: carregar para a memória      média    86.62 us   mín    21.20 us   máx   252.30 us
+  Tabela hash (product_id)                     média    78.30 ms   mín    75.94 ms   máx    80.63 ms
+    M = 131101 baldes, 67356 valores distintos, carga 0.51, maior cadeia 5, 1.22 comparações/busca
+
+---------------------------------------------------------------------
+ 2. PESQUISAS
+---------------------------------------------------------------------
+PRODUTOS - pesquisa por product_id (chave)
+  (2000 chaves sorteadas; tempo médio por pesquisa; acessos = leituras/nós visitados)
+  Método                                 Encontrada    Acessos   Não encontrada    Acessos
+  Pesquisa binária (arquivo .dat)          34.44 us       15.1         35.98 us       16.1
+  Índice parcial (arquivo .idx)            12.13 us        3.0         13.22 us        3.0
+  Índice parcial (em memória)               8.37 us        3.0          9.63 us        3.0
+  Árvore B+ (memória)                      131.6 ns       10.0          71.8 ns       10.0
+
+  Árvore B+ por ordem (mesmas 2000 chaves):
+    ordem 1 (altura 16)                 196.4 ns   16.0 nós visitados
+    ordem 2 (altura 10)                 136.2 ns   10.0 nós visitados
+    ordem 3 (altura 8)                  117.9 ns   8.0 nós visitados
+
+PESSOAS - pesquisa por id_consulta (chave)
+  (2000 chaves sorteadas; tempo médio por pesquisa; acessos = leituras/nós visitados)
+  Método                                 Encontrada    Acessos   Não encontrada    Acessos
+  Pesquisa binária (arquivo .dat)          52.30 us       19.0         42.35 us       21.0
+  Índice parcial (arquivo .idx)            16.87 us        4.0         13.93 us        4.0
+  Índice parcial (em memória)               9.94 us        4.0          8.10 us        4.0
+
+PESSOAS - pesquisa por product_id (coluna que NÃO é a chave)
+  Leitura do arquivo inteiro (sem índice)      média    18.46 ms   (5 valores)
+  Tabela hash: só localizar a lista            média    794.7 ns   (2000 valores)
+  Tabela hash: localizar + ler cada registro   média     2.69 ms   (2000 valores)
+  Conferência: arquivo achou 12270 registros, hash achou 12270 (mesmos valores) -> OK
+  Hash 23224x mais rápida que ler o arquivo inteiro (só localizar).
+
+---------------------------------------------------------------------
+ 3. INSERÇÃO, REMOÇÃO E REORGANIZAÇÃO
+    (cada inserção/remoção refaz .idx, árvore B+ e hash, como no programa)
+---------------------------------------------------------------------
+Produtos - inserção, remoção e reorganização (5 repetições)
+  Inserir (extensão + refazer índices)         média   143.76 ms   mín   141.91 ms   máx   146.31 ms
+    dentro disso, média: .idx     2.71 ms | árvore B+   140.96 ms
+  Remover da área de extensão                  média   143.74 ms   mín   140.89 ms   máx   147.74 ms
+  Remover da área principal                    média   148.38 ms   mín   142.69 ms   máx   158.66 ms
+    dentro disso, média: .idx     2.51 ms | árvore B+   145.83 ms
+  Reorganizar (reescreve .dat e refaz tudo)      314.22 ms   (5 incorporados, 10 descartados)
+
+Pessoas (eventos) - inserção, remoção e reorganização (5 repetições)
+  Inserir (extensão + refazer índices)         média   112.08 ms   mín   110.70 ms   máx   115.53 ms
+    dentro disso, média: .idx    33.39 ms | hash    78.63 ms
+  Remover da área de extensão                  média   115.69 ms   mín   114.11 ms   máx   118.30 ms
+  Remover da área principal                    média   115.26 ms   mín   113.50 ms   máx   117.74 ms
+    dentro disso, média: .idx    33.48 ms | hash    81.71 ms
+  Reorganizar (reescreve .dat e refaz tudo)        2.52 s   (5 incorporados, 10 descartados)
+
+=====================================================================
+ Observações
+ - Os tempos variam com a máquina e com o cache de disco do sistema
+   (os arquivos já estavam no cache, então leituras são rápidas).
+ - Pesquisas medidas em lote e divididas pelo nº de chaves (as em memória,
+   árvore B+ e índice em memória, repetidas 50x para reduzir o ruído do relógio).
+ - Inserir/remover incluem refazer .idx, árvore B+ (produtos) e hash (pessoas),
+   que é o que o programa faz a cada alteração.
+ - us = microssegundos, ns = nanossegundos.
+=====================================================================
