@@ -84,6 +84,8 @@ static void aguardar_enter(void)
 
 /* definidas mais abaixo, junto das consultas */
 static void mostrar_tempos(Tabela *t);                  /* tempos de criação dos índices */
+static void mostrar_tempo_operacao(Tabela *t, const char *op, double total_ms); /* inserir/remover */
+static double agora_ms(void);
 static const char *fmt_tempo(double ms, char *b);       /* ms -> "12.3 µs" / "4.56 ms" / "1.20 s" */
 
 /* Ações do menu de tabela */
@@ -227,13 +229,18 @@ static void acao_inserir(Tabela *t)
         }
         vp[i] = val[i];
     }
-    r = tabela_inserir(t, vp);
-    if (r < 0) printf("Não inserido: %s\n", t->erro);
-    else {
-        printf("OK: %s.\n", t->erro);
-        if (r == 0) printf("A área de extensão agora tem %lld registro(s). Use 'Reorganizar' (opção 8) para incorporá-los ao arquivo principal.\n", (long long)t->n_ext);
-        printf("\nTempo para refazer os índices:\n");
-        mostrar_tempos(t);
+    {
+        double t0 = agora_ms();
+        r = tabela_inserir(t, vp);
+        t0 = agora_ms() - t0;
+        if (r < 0) printf("Não inserido: %s\n", t->erro);
+        else {
+            printf("OK: %s.\n", t->erro);
+            if (r == 0) printf("A área de extensão agora tem %lld registro(s). Use 'Reorganizar' (opção 8) para incorporá-los ao arquivo principal.\n", (long long)t->n_ext);
+            printf("\nTempo para refazer os índices:\n");
+            mostrar_tempos(t);
+            mostrar_tempo_operacao(t, "inserção", t0);
+        }
     }
 }
 
@@ -243,10 +250,14 @@ static void acao_remover(Tabela *t)
     char prompt[96];
     snprintf(prompt, sizeof prompt, "Valor de %s a remover: ", t->campos[t->idx_chave].nome);
     if (!ler_u64(prompt, 0, 0, &chave)) return;
-    if (tabela_remover(t, chave) == 0) {
+    double t0 = agora_ms();
+    int r = tabela_remover(t, chave);
+    t0 = agora_ms() - t0;
+    if (r == 0) {
         printf("OK: %s. O registro continua no arquivo, mas sai dos índices em memória.\n", t->erro);
         printf("\nTempo para refazer os índices:\n");
         mostrar_tempos(t);
+        mostrar_tempo_operacao(t, "remoção", t0);
     } else {
         printf("Não removido: %s\n", t->erro);
     }
@@ -414,6 +425,17 @@ static void mostrar_tempos(Tabela *t)
         printf("    Tabela hash sobre %s: %s (%ld registros, %ld valores distintos, %lu baldes)\n",
                t->campos[t->campo_hash].nome, fmt_tempo(t->ms_hash, b), t->hash->n_enderecos,
                t->hash->n_chaves, (unsigned long)t->hash->m);
+}
+
+/* tempo total de inserir/remover, separado em: localizar e gravar no arquivo + refazer índices */
+static void mostrar_tempo_operacao(Tabela *t, const char *op, double total_ms)
+{
+    char a[32], b[32], c[32];
+    double indices = t->ms_indice + t->ms_indice_mem + (t->arvore ? t->ms_arvore : 0) + (t->hash ? t->ms_hash : 0);
+    double arquivo = total_ms - indices;
+    if (arquivo < 0) arquivo = 0;
+    printf("Tempo total da %s: %s  (localizar e gravar no arquivo: %s + refazer índices: %s)\n",
+           op, fmt_tempo(total_ms, a), fmt_tempo(arquivo, b), fmt_tempo(indices, c));
 }
 
 /* imprime 's' numa coluna de 'largura' letras (conta letras acentuadas em UTF-8 como 1) */

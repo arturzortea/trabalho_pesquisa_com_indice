@@ -149,3 +149,71 @@ Foi também adicionado a coluna EXCLUIDO, caso o registro fosse excluído era ad
 Solicitado a criação de uma função que reescreve a tabela, excluí fisicamente os itens excluídos e reorganiza a ordem dos registros baseado no campo ELO.
 
 Em resumo, a IA gerou grande parte do código, meu trabalho foi entender o que a IA gerou e ir encaixando os códigos para gerar o programa, solicitar para a IA o que preciso e a maneira que tem que ser feito e testar a funcionalidade, não só se está saindo o resultado esperado, mas se o método solicitado está realmente sendo utilizado.
+
+----------------------------------------------------------------------------------------------------
+TABELA DE TEMPOS
+----------------------------------------------------------------------------------------------------
+Como foi medido: programa atual (gcc -O2, Windows), numa cópia dos dados, dirigido pelo menu.
+Valores = MEDIANA de várias execuções: buscas com 5 chaves diferentes x 3 vezes (15 medidas);
+inserção e remoção com 3 registros de cada; abertura 3 vezes.
+1 µs = 0,001 ms.
+
+PESQUISA POR CHAVE (registro único)
+
+  Arquivo   Campo        Método                      Tempo      Acessos por busca
+  --------  -----------  --------------------------  ---------  -----------------------------------
+  produtos  product_id   Pesquisa binária (arquivo)    41,6 µs  17-18 leituras no .dat
+  produtos  product_id   Índice parcial (.idx disco)   11,9 µs  2 leituras no .idx + 2 no .dat
+  produtos  product_id   Índice parcial (memória)       8,2 µs  2 níveis na memória + 2 no .dat
+  produtos  product_id   Árvore B+ ordem 2 (memória)    2,6 µs  10 nós na memória + 1 no .dat
+  pessoas   id_consulta  Pesquisa binária (arquivo)    48,9 µs  20-21 leituras no .dat
+  pessoas   id_consulta  Índice parcial (.idx disco)   14,2 µs  3 leituras no .idx + 2 no .dat
+
+  -> Árvore B+ ~16x mais rápida que a binária e ~4,6x mais rápida que o índice em disco.
+
+PESQUISA POR product_id EM PESSOAS (coluna que não é a chave)
+
+  product_id  Registros   Leitura do arquivo inteiro   Tabela hash   Resultado
+  ----------  ---------   --------------------------   -----------   ---------------------------
+  12716811            5                     16,2 ms        19,5 µs   hash ~830x mais rápida
+  1003746             8                     17,1 ms        23,1 µs   hash ~740x mais rápida
+  1005100         4.030                     16,5 ms         9,7 ms   hash 1,7x mais rápida
+  1002544         5.427                     16,9 ms        13,2 ms   hash 1,3x mais rápida
+  1004767        10.631                     16,6 ms        24,5 ms   hash 1,5x mais LENTA
+  1004856        12.293                     16,7 ms        28,3 ms   hash 1,7x mais LENTA
+
+  -> A leitura do arquivo inteiro custa sempre o mesmo (~16,5 ms: 1.048.577 registros).
+     A hash custa proporcional ao nº de registros encontrados (1 leitura espalhada para cada um);
+     acima de ~7.000 registros, ler tudo em sequência fica mais barato.
+
+INSERIR E REMOVER REGISTRO
+
+  Arquivo   Operação   Tempo total   Localizar e gravar   Refazer índices   Detalhe dos índices
+                                     no arquivo
+  --------  ---------  -----------   ------------------   ---------------   ----------------------
+  produtos  Inserir       139,3 ms         0,04 ms           139,2 ms        .idx ~2 ms + árvore
+  produtos  Remover       139,5 ms         0,04 ms           139,5 ms        ~137 ms
+  pessoas   Inserir       102,9 ms         0,04 ms           102,8 ms        .idx ~31 ms + hash
+  pessoas   Remover       107,0 ms         0,07 ms           106,9 ms        ~70 ms
+
+  -> No arquivo, inserir é gravar 1 registro no fim + ajustar 1 elo, e remover é trocar 1 byte
+     (delete = 1): menos de 0,1 ms. Quase todo o tempo é refazer o .idx e a árvore/hash em
+     memória, para que o registro novo seja achado e o removido deixe de ser.
+
+CRIAÇÃO DOS ÍNDICES (ao abrir o programa / ao refazer)
+
+  Arquivo   Estrutura                         Tempo       Tamanho
+  --------  --------------------------------  ----------  ------------------------------------
+  produtos  .idx refeito (gravado no disco)      2,2 ms   681 entradas (2 níveis), 11 KiB
+  produtos  .idx lido do disco e conferido       0,2 ms
+  produtos  .idx copiado para a memória          9 µs     10 KiB
+  produtos  Árvore B+ ordem 2                  135,9 ms   67.354 chaves, 10 níveis
+  pessoas   .idx refeito (gravado no disco)     30,5 ms   10.593 entradas (3 níveis), 166 KiB
+  pessoas   .idx lido do disco e conferido       0,3 ms
+  pessoas   .idx copiado para a memória         50 µs     165 KiB
+  pessoas   Tabela hash                         68,1 ms   67.356 valores, 131.101 baldes, ~10 MiB
+
+  -> O .idx é barato de refazer porque lê só 1 registro a cada 100. A árvore e a hash custam
+     mais porque precisam passar por TODOS os registros.
+
+====================================================================================================
